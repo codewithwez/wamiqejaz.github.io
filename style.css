@@ -321,3 +321,221 @@ color: #a0a0a0
     }
     
 }
+
+
+
+----------------------------------------------
+
+
+ Create the backend folder:
+mkdir fullstack-app && cd fullstack-app
+mkdir server && cd server
+npm init -y
+
+Install dependencies:
+npm install express mongoose cors dotenv
+
+
+Create server.js
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+require('dotenv').config();
+
+const app = express();
+const PORT = process.env.PORT || 5001; // Changed fallback to 5001 to prevent port 5000 clashes
+
+app.use(cors());
+app.use(express.json());
+
+// MongoDB Connection (Cleaned up options)
+const dbURI = process.env.MONGO_URI || 'mongodb://localhost:27017/pm-tool'; 
+
+mongoose.connect(dbURI)
+  .then(() => console.log("MongoDB connected successfully!"))
+  .catch((err) => {
+    console.error("MongoDB connection error:");
+    console.error(err);
+  });
+
+// Routes
+app.use('/api/users', require('./routes/userRoutes'));
+app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+
+Create .env file
+MONGO_URI=mongodb://127.0.0.1:27017/pm-tool
+
+Set up a simple Mongoose model
+/server/models/User.js
+
+const mongoose = require('mongoose');
+const UserSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  email: { type: String, required: true }
+});
+
+module.exports = mongoose.model('User', UserSchema);
+
+Create user routes
+/server/routes/userRoutes.js
+const express = require('express');
+const router = express.Router();
+const User = require('../models/User');
+
+// GET all users
+router.get('/', async (req, res) => {
+  try {
+    const users = await User.find();
+    res.json(users);
+  } catch (err) {
+    console.error("Error fetching users:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST create a user
+router.post('/', async (req, res) => {
+  try {
+    const { name, email } = req.body;
+
+    // Check if fields are actually present
+    if (!name || !email) {
+      return res.status(400).json({ error: "Name and email are required fields." });
+    }
+
+    const newUser = new User({ name, email });
+    const savedUser = await newUser.save();
+    res.json(savedUser);
+  } catch (err) {
+    console.error("Error saving user:", err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// DELETE a user
+router.delete('/:id', async (req, res) => {
+  try {
+    await User.findByIdAndDelete(req.params.id);
+    res.json({ message: 'User deleted' });
+  } catch (err) {
+    console.error("Error deleting user:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+module.exports = router;
+
+Set Up React Frontend
+1. Create frontend:
+cd ..
+npx create-react-app client
+cd client
+npm install axios
+
+Create UserForm.js
+import React, { useState } from 'react';
+import axios from 'axios';
+
+function UserForm({ refresh }) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+
+  const submit = async () => {
+    // FIXED: Changed port from 5000 to 5001
+    await axios.post('http://localhost:5001/api/users', { name, email });
+    setName('');
+    setEmail('');
+    refresh();
+  };
+
+  return (
+    <div>
+      <h3>Add User</h3>
+      <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" />
+      <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" />
+      <button onClick={submit}>Submit</button>
+    </div>
+  );
+}
+
+export default UserForm;
+
+
+Create UserList.js
+import React from 'react';
+import axios from 'axios';
+
+function UserList({ users, refresh }) {
+  const deleteUser = async (id) => {
+    // FIXED: Changed port from 5000 to 5001
+    await axios.delete(`http://localhost:5001/api/users/${id}`);
+    refresh();
+  };
+
+  return (
+    <div>
+      <h3>User List</h3>
+      {users.map(user => (
+        <div key={user._id}>
+          {user.name} ({user.email})
+          <button onClick={() => deleteUser(user._id)}>❌</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default UserList;
+
+Update App.js
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import UserForm from './UserForm';
+import UserList from './UserList';
+
+function App() {
+  const [users, setUsers] = useState([]);
+
+  const fetchUsers = async () => {
+    // FIXED: Changed port from 5000 to 5001
+    const res = await axios.get('http://localhost:5001/api/users');
+    setUsers(res.data);
+  };
+
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  return (
+    <div className="App">
+      <h2>React + Express + MongoDB</h2>
+      <UserForm refresh={fetchUsers} />
+      <UserList users={users} refresh={fetchUsers} />
+    </div>
+  );
+}
+
+export default App;
+
+ 
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
